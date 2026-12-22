@@ -21,6 +21,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { verifyLive } from './verify-live.mjs'
 import { checkLiveVersionContract } from './verify-version.mjs'
+import { SMOKE_ATTEMPTS, SMOKE_WARMUP_MS, smokeFailure, sleepSync } from './smoke-retry.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PUBLIC = path.join(ROOT, 'public')
@@ -354,14 +355,33 @@ async function main() {
       log('Rendering the live site in a headless browser…')
       // NOT the run() helper: run() exits the process on failure, which would
       // abandon the rollback below and leave the broken version serving.
-      const smoke = spawnSync(process.execPath, [path.join(PE, 'scripts', 'test-prod.mjs')], {
-        cwd: PE,
-        env: { ...process.env, APP_URL: base },
-        stdio: 'inherit',
-        timeout: 180000, // the smoke waits on page loads; never hang a deploy on it
-      })
-      if (smoke.error) throw new Error(`browser smoke did not run: ${smoke.error.message}`)
-      if (smoke.status !== 0) throw new Error(`browser smoke failed against ${base} (exit ${smoke.status})`)
+      //
+      // A freshly deployed shell can fail its first smoke while the new
+      // hashed assets are still reaching the edge colo the smoke happens to
+      // use: HTML arrives, its JS 404s, .spirit-grid never appears. Two
+      // staging deploys on 2026-12-21 failed exactly that way and passed
+      // UNCHANGED on a manual re-run - each one an unnecessary rollback.
+      // Retry once after a short warm-up before believing a smoke failure;
+      // a genuinely broken build fails both times and still rolls back.
+      let smokeFail = null
+      for (let attempt = 1; attempt <= SMOKE_ATTEMPTS; attempt++) {
+        const smoke = spawnSync(process.execPath, [path.join(PE, 'scripts', 'test-prod.mjs')], {
+          cwd: PE,
+          env: { ...process.env, APP_URL: base },
+          stdio: 'inherit',
+          timeout: 180000, // the smoke waits on page loads; never hang a deploy on it
+        })
+        smokeFail = smokeFailure(smoke, base)
+        if (!smokeFail) break
+        if (attempt < SMOKE_ATTEMPTS) {
+          log(
+            `Browser smoke attempt ${attempt}/${SMOKE_ATTEMPTS} failed (${smokeFail}) — ` +
+            `the new assets may still be warming at the edge; retrying in ${SMOKE_WARMUP_MS / 1000}s…`
+          )
+          sleepSync(SMOKE_WARMUP_MS)
+        }
+      }
+      if (smokeFail) throw new Error(smokeFail)
       ok('browser smoke — live shell renders, deep links work, no page exceptions')
     }
   } catch (err) {
