@@ -12,10 +12,10 @@ import { SMOKE_ATTEMPTS, SMOKE_WARMUP_MS, smokeFailure } from '../scripts/smoke-
 
 
 describe('post-deploy browser smoke retry', () => {
-  it('retries once, after a short warm-up', () => {
-    expect(SMOKE_ATTEMPTS).toBe(2)
-    expect(SMOKE_WARMUP_MS).toBeGreaterThanOrEqual(10000)
-    expect(SMOKE_WARMUP_MS).toBeLessThanOrEqual(60000)
+  it('retries with enough warm-up for edge propagation', () => {
+    expect(SMOKE_ATTEMPTS).toBeGreaterThanOrEqual(3)
+    expect(SMOKE_WARMUP_MS).toBeGreaterThanOrEqual(60000)
+    expect(SMOKE_WARMUP_MS).toBeLessThanOrEqual(120000)
   })
 
   it('classifies a clean run, a spawn error and a failed run correctly', () => {

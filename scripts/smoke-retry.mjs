@@ -5,11 +5,14 @@
 // deploy. This module holds the retry policy and the failure classification
 // so the deploy script stays readable and both are unit-testable.
 
-// Two attempts: one retry is enough for edge warming, and a genuinely broken
-// build fails both times and still rolls back. Twenty seconds is short enough
-// not to stall a deploy and long enough for a cold colo to fill.
-export const SMOKE_ATTEMPTS = 2
-export const SMOKE_WARMUP_MS = 20000
+// Three attempts with a 90s warm-up: on 2026-12-21/30 a 20s warm-up and two
+// attempts were not enough (both failed while the new hashed assets were
+// still propagating, then a manual re-run ~5 min later passed unchanged).
+// Edge propagation measured several minutes, so give the healthy deploy up
+// to ~4 minutes to warm before rolling it back; a genuinely broken build
+// fails all three times and still rolls back.
+export const SMOKE_ATTEMPTS = 3
+export const SMOKE_WARMUP_MS = 90000
 
 // Synchronous wait for the deploy CLI's main thread. Node forbids
 // Atomics.wait inside worker threads (vitest's included), so this helper is

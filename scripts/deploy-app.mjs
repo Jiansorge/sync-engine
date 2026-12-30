@@ -369,7 +369,7 @@ async function main() {
           cwd: PE,
           env: { ...process.env, APP_URL: base },
           stdio: 'inherit',
-          timeout: 180000, // the smoke waits on page loads; never hang a deploy on it
+          timeout: 90000, // CDP calls are bounded too; never hang a deploy on the smoke
         })
         smokeFail = smokeFailure(smoke, base)
         if (!smokeFail) break
